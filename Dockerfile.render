@@ -17,11 +17,16 @@ COPY apps/web apps/web
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN cd apps/api && npx prisma generate && npx nest build
 RUN cd apps/web && npx next build
+# Production-only copy of the API (no TypeScript/Next/test tooling) to keep the image small: a smaller image
+# starts faster when the free instance wakes up. The Prisma CLI is a runtime dependency (migrations at start).
+RUN pnpm --filter @hms/api --prod deploy --legacy /out/api \
+  && rm -rf /out/api/src /out/api/test /out/api/dist \
+  && cp -r apps/api/dist /out/api/dist \
+  && cd /out/api && npx prisma generate
 
 FROM base AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
-COPY --from=build /app/node_modules /app/node_modules
-COPY --from=build /app/apps/api /app/apps/api
+COPY --from=build /out/api /app/apps/api
 COPY --from=build /app/apps/web/.next/standalone /srv/web
 COPY --from=build /app/apps/web/.next/static /srv/web/apps/web/.next/static
 COPY scripts /app/scripts
