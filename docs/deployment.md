@@ -140,12 +140,12 @@ Một web service trên Render chạy cả API và web trong cùng container (`D
 4. URL: `https://homework-management.onrender.com` (Render thêm hậu tố nếu tên đã có người dùng). `APP_ORIGINS` tự lấy từ `RENDER_EXTERNAL_URL`.
 
 ### 9.3 Mỗi lần khởi động container
-`render-start.sh` tạo/đồng bộ ba role DB (`scripts/sql/roles.sql`, chạy được với admin không phải superuser như `neondb_owner`), chạy migration bằng `hms_owner`, seed demo nếu `SEED_DEMO=true` (idempotent), rồi chạy API ở `127.0.0.1:4000` và web ở `$PORT`. Đã kiểm chứng trên cụm PostgreSQL 16 với admin chỉ có `CREATEROLE CREATEDB`, chạy lại lần hai và khi mật khẩu role đổi.
+Gói free của Render chỉ có 0,1 CPU, nên các bước chuẩn bị (role, migration, seed) chỉ chạy **khi có bản deploy mới hoặc biến môi trường đổi**: script lưu hash của commit + cấu hình trong bảng `ops.deploy_state`; lần đánh thức sau khi service ngủ sẽ bỏ qua các bước này. Web và API khởi động song song; proxy `/api` của web chờ API sẵn sàng (tối đa 45 giây, `API_WAIT_MS`) thay vì trả 502. Khi chạy các bước chuẩn bị, `render-start.sh` tạo/đồng bộ ba role DB (`scripts/sql/roles.sql`, chạy được với admin không phải superuser như `neondb_owner`), chạy migration bằng `hms_owner`, seed demo nếu `SEED_DEMO=true` (idempotent), rồi chạy API ở `127.0.0.1:4000` và web ở `$PORT`. Đã kiểm chứng trên cụm PostgreSQL 16 với admin chỉ có `CREATEROLE CREATEDB`, chạy lại lần hai và khi mật khẩu role đổi.
 
 ### 9.4 Giới hạn của gói miễn phí
 | Hạng mục | Ảnh hưởng |
 |---|---|
-| Render free ngủ sau 15 phút không có truy cập | Lần mở đầu tiên sau đó chờ khoảng 30–60 giây |
+| Render free ngủ sau 15 phút không có truy cập | Lần mở đầu tiên sau đó phải chờ Render bật lại container (khoảng 15–40 giây). Giữ service thức: dùng dịch vụ giám sát miễn phí (ví dụ UptimeRobot) gọi `/api/health/live` mỗi 5 phút |
 | Ổ đĩa Render free là tạm thời | Tệp tải lên (đính kèm, bài nộp dạng tệp) mất khi deploy lại hoặc khi service khởi động lại. Dùng lâu dài: đặt `STORAGE_DRIVER=s3` với bucket private |
 | Neon free tự tạm dừng compute khi rảnh | Truy vấn đầu tiên chậm thêm vài giây (`connect_timeout=30` đã được đặt) |
 | Rate limit đăng nhập theo IP | API thấy IP thật của người dùng qua `X-Forwarded-For` do Render thêm vào |
